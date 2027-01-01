@@ -14,6 +14,7 @@ namespace FullExportPwc
     internal sealed class PasswordGroup
     {
         internal IntPtr Handle;
+        internal string Name;
         internal string Path;
     }
 
@@ -27,6 +28,7 @@ namespace FullExportPwc
         internal string Password;
         internal string Url;
         internal string Email;
+        internal string Expiration;
         internal string Notes;
     }
 
@@ -88,6 +90,12 @@ namespace FullExportPwc
 
                 if (tree != IntPtr.Zero && list != IntPtr.Zero && notes != IntPtr.Zero)
                 {
+                    if (!NativeMethods.IsWindowEnabled(tree))
+                    {
+                        throw new InvalidOperationException("Password Corral is locked." + Environment.NewLine +
+                            "Unlock it and try again.");
+                    }
+
                     return new PasswordCorralWindow(window, tree, list, notes);
                 }
             }
@@ -135,9 +143,23 @@ namespace FullExportPwc
             }
         }
 
-        internal bool IsSelected(PasswordGroup group)
+        /// <summary>
+        /// Checks that the entries shown are still those of the group. If not, they would be exported
+        /// to the wrong group, or silently left out: Password Corral empties the list when it locks.
+        /// </summary>
+        internal void CheckGroup(PasswordGroup group)
         {
-            return GetTreeItem(NativeMethods.TVGN_CARET, IntPtr.Zero) == group.Handle;
+            if (!NativeMethods.IsWindowEnabled(tree) || GetTreeText(group.Handle) != group.Name)
+            {
+                throw new InvalidOperationException("Password Corral was locked during the export." +
+                    Environment.NewLine + "Unlock it, increase or disable its time-out and try again.");
+            }
+
+            if (GetTreeItem(NativeMethods.TVGN_CARET, IntPtr.Zero) != group.Handle)
+            {
+                throw new InvalidOperationException("The selected group changed during the export." +
+                    Environment.NewLine + "Don't use Password Corral until the export has finished.");
+            }
         }
 
         /// <summary>
@@ -164,6 +186,7 @@ namespace FullExportPwc
                     Password = GetListText(i, 2),
                     Url = GetListText(i, 3),
                     Email = GetListText(i, 4),
+                    Expiration = GetListText(i, 5),
                     Notes = GetNotes()
                 };
 
@@ -182,8 +205,9 @@ namespace FullExportPwc
             while (item != IntPtr.Zero)
             {
                 // "/" separates groups in the exported path, so it can't be part of a name
-                string path = parentPath + "/" + GetTreeText(item).Trim().Replace('/', '-');
-                groups.Add(new PasswordGroup { Handle = item, Path = path });
+                string name = GetTreeText(item);
+                string path = parentPath + "/" + name.Trim().Replace('/', '-');
+                groups.Add(new PasswordGroup { Handle = item, Name = name, Path = path });
 
                 Send(tree, NativeMethods.TVM_EXPAND, NativeMethods.TVE_EXPAND, item);
                 AddGroups(groups, GetTreeItem(NativeMethods.TVGN_CHILD, item), path);

@@ -43,10 +43,10 @@
             this.instructionsLabel.Name = "instructionsLabel";
             this.instructionsLabel.Size = new System.Drawing.Size(320, 91);
             this.instructionsLabel.TabIndex = 0;
-            this.instructionsLabel.Text = "1. Open Password Corral and log in.\r\n2. Choose the file to export to.\r\n3. Press E" +
-    "xport and don\'t use Password Corral until it finishes.\r\n4. Import the CSV file i" +
-    "nto KeePass.\r\n5. Delete the CSV file: your passwords are not encrypted in it.\r\n\r\n" +
-    "Note: the expiration dates are not exported.";
+            this.instructionsLabel.Text = "1. Open Password Corral and log in.\r\n2. Check that it shows the data unencrypted: i" +
+    "t is exported as you see it.\r\n3. Choose the file to export to.\r\n4. Press Export a" +
+    "nd don\'t use Password Corral until it finishes.\r\n5. Import the CSV file into your " +
+    "password manager.\r\n6. Delete the CSV file: your passwords are not encrypted in it.";
             // 
             // fileLabel
             // 

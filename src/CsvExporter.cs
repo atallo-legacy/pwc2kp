@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -8,7 +9,7 @@ namespace FullExportPwc
 {
     /// <summary>
     /// Exports every group of Password Corral to a CSV file with these columns and no header:
-    /// group, title, username, password, URL, notes, date.
+    /// group, title, username, password, URL, notes, date, expiration date.
     /// </summary>
     internal static class CsvExporter
     {
@@ -42,8 +43,9 @@ namespace FullExportPwc
         private static int Export(PasswordCorralWindow window, TextWriter writer, IProgress<string> progress,
             CancellationToken cancellation)
         {
-            int exported = 0;
-            var groups = window.GetGroups();
+            List<KeyValuePair<PasswordGroup, PasswordEntry>> entries =
+                new List<KeyValuePair<PasswordGroup, PasswordEntry>>();
+            List<PasswordGroup> groups = window.GetGroups();
 
             for (int i = 0; i < groups.Count; i++)
             {
@@ -56,23 +58,25 @@ namespace FullExportPwc
                 foreach (PasswordEntry entry in window.ReadEntries())
                 {
                     cancellation.ThrowIfCancellationRequested();
-
-                    // Otherwise the entry would be exported to the wrong group
-                    if (!window.IsSelected(group))
-                    {
-                        throw new InvalidOperationException("The selected group changed during the export." +
-                            Environment.NewLine + "Don't use Password Corral until the export has finished.");
-                    }
-
-                    writer.WriteLine(ToCsvLine(group.Path, entry));
-                    exported++;
+                    window.CheckGroup(group);
+                    entries.Add(new KeyValuePair<PasswordGroup, PasswordEntry>(group, entry));
                 }
+
+                // Also when there are no entries: the group may be empty or Password Corral may be locked
+                window.CheckGroup(group);
             }
 
-            return exported;
+            // All the dates are needed to know their format
+            ExpirationParser expirations = new ExpirationParser(entries.Select(e => e.Value.Expiration));
+            foreach (KeyValuePair<PasswordGroup, PasswordEntry> entry in entries)
+            {
+                writer.WriteLine(ToCsvLine(entry.Key.Path, entry.Value, expirations));
+            }
+
+            return entries.Count;
         }
 
-        internal static string ToCsvLine(string groupPath, PasswordEntry entry)
+        internal static string ToCsvLine(string groupPath, PasswordEntry entry, ExpirationParser expirations)
         {
             string username = entry.Username.Trim();
             string email = entry.Email.Trim();
@@ -92,10 +96,18 @@ namespace FullExportPwc
                 notes = ("email: " + email + Environment.NewLine + notes).Trim();
             }
 
+            string expiration;
+            if (!expirations.TryParse(entry.Expiration, out expiration))
+            {
+                // Don't lose a date that can't be understood
+                notes = (notes + Environment.NewLine + "expiration: " + entry.Expiration.Trim()).Trim();
+            }
+
             // The password is not trimmed: its spaces are part of it
             string[] fields =
             {
-                groupPath, entry.Description.Trim(), username, entry.Password, entry.Url.Trim(), notes, EntryDate
+                groupPath, entry.Description.Trim(), username, entry.Password, entry.Url.Trim(), notes, EntryDate,
+                expiration
             };
             return string.Join(",", fields.Select(Quote));
         }
